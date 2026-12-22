@@ -69,6 +69,8 @@ func (d State) String() string {
 		return "appDETACH"
 	case StateIdle:
 		return "dfuIDLE"
+	case StateDnloadSync:
+		return "dfuDNLOAD-SYNC"
 	case StateDnBusy:
 		return "dfuDNBUSY"
 	case StateDnloadIdle:
@@ -125,6 +127,16 @@ func GetStatus(usb devices.Usb) (*Status, error) {
 
 func ClearStatus(usb devices.Usb) error {
 	_, err := usb.Control(0x21, uint8(RequestClrStatus), 0, 0, nil)
+	if err != nil {
+		return fmt.Errorf("control: %w", err)
+	}
+	return nil
+}
+
+// Abort sends a DFU ABORT request, moving the device to dfuIDLE from a
+// non-error DFU state (for example dfuUPLOAD-IDLE or dfuDNLOAD-IDLE).
+func Abort(usb devices.Usb) error {
+	_, err := usb.Control(0x21, uint8(RequestAbort), 0, 0, nil)
 	if err != nil {
 		return fmt.Errorf("control: %w", err)
 	}
@@ -207,7 +219,7 @@ func SendImage(usb devices.Usb, i []byte, version devices.DFUProtoVersion, opts 
 		if want, got := ErrOk, status.Err; want != got {
 			return fmt.Errorf("chunk %d status expected %d, got %d", blockno, want, got)
 		}
-		for (status.State != StateDnloadIdle){
+		for status.State != StateDnloadIdle {
 			time.Sleep(status.Timeout)
 			status, err = GetStatus(usb)
 			if err != nil {
@@ -216,8 +228,8 @@ func SendImage(usb devices.Usb, i []byte, version devices.DFUProtoVersion, opts 
 			if want, got := ErrOk, status.Err; want != got {
 				return fmt.Errorf("chunk %d status expected %d, got %d", blockno, want, got)
 			}
-		} 
-		
+		}
+
 		blockno += 1
 
 	}
@@ -249,16 +261,32 @@ func SendImage(usb devices.Usb, i []byte, version devices.DFUProtoVersion, opts 
 }
 
 func Clean(usb devices.Usb) error {
-	if err := ClearStatus(usb); err != nil {
-		return fmt.Errorf("ClrStatus: %w", err)
+	// Recover the device to dfuIDLE from whatever state it's in.
+	// The 7G bootrom is strict: CLRSTATUS is only accepted in dfuERROR, and
+	// an ABORT from dfuUPLOAD/dfuDNLOAD states often times out on the host
+	// side while still being applied by the device. So tolerate individual
+	// request failures and re-check the state after each one.
+	const maxAttempts = 5
+	var lastState State
+	for i := 0; i < maxAttempts; i++ {
+		state, err := GetState(usb)
+		if err != nil {
+			return fmt.Errorf("GetState: %w", err)
+		}
+		if state == StateIdle {
+			return nil
+		}
+		lastState = state
+		if state == StateError {
+			if err := ClearStatus(usb); err != nil {
+				slog.Debug("Clean: ClrStatus failed (continuing)", "err", err)
+			}
+			continue
+		}
+		// dfuUPLOAD-IDLE / dfuDNLOAD-IDLE / manifest states: ABORT -> dfuIDLE.
+		if err := Abort(usb); err != nil {
+			slog.Debug("Clean: Abort failed (continuing)", "err", err)
+		}
 	}
-	state, err := GetState(usb)
-	if err != nil {
-		return fmt.Errorf("GetState: %w", err)
-	}
-	if state != StateIdle {
-		return fmt.Errorf("unexpected DFU state %s", state)
-	}
-	return nil
-
+	return fmt.Errorf("could not reach dfuIDLE (last state %s)", lastState)
 }
