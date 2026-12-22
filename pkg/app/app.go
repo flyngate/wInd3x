@@ -14,6 +14,11 @@ type App struct {
 	Ep            exploit.Parameters
 
 	MSEndpoints devices.UsbMsEndpoints
+
+	// SkipPrepare disables the interface-kind exploit preparation (eg.
+	// s5late compat for Nano 6G/7G) for stock DFU flows such as restore and
+	// state probing. The zero value keeps the historical behaviour.
+	SkipPrepare bool
 }
 
 func (a *App) Close() error {
@@ -39,7 +44,7 @@ func (a *App) PrepareUSB() error {
 		a.MSEndpoints = ep
 	}
 
-	if a.InterfaceKind == devices.DFU {
+	if a.InterfaceKind == devices.DFU && !a.SkipPrepare {
 		if err := a.Ep.Prepare(a.Usb); err != nil {
 			return fmt.Errorf("failed to prepare exploit: %w", err)
 		}

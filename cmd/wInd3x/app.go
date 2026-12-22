@@ -105,7 +105,11 @@ func (d *desktopApp) Close() error {
 	return nil
 }
 
-func newDFU() (*desktopApp, error) {
+func newDFU() (*desktopApp, error) { return newDFUImpl(false) }
+
+func newDFUNoExploit() (*desktopApp, error) { return newDFUImpl(true) }
+
+func newDFUImpl(skipPrepare bool) (*desktopApp, error) {
 	ctx, err := newContext()
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize USB: %w", err)
@@ -135,6 +139,7 @@ func newDFU() (*desktopApp, error) {
 				InterfaceKind: devices.DFU,
 				Desc:          &deviceDesc,
 				Ep:            exploit.ParametersForKind[deviceDesc.Kind],
+				SkipPrepare:   skipPrepare,
 			},
 		}
 		return app, app.PrepareUSB()
@@ -145,7 +150,11 @@ func newDFU() (*desktopApp, error) {
 	return nil, errs
 }
 
-func newAny() (*desktopApp, error) {
+func newAny() (*desktopApp, error) { return newAnyImpl(false) }
+
+func newAnyNoExploit() (*desktopApp, error) { return newAnyImpl(true) }
+
+func newAnyImpl(skipPrepare bool) (*desktopApp, error) {
 	ctx, err := newContext()
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize USB: %w", err)
@@ -176,6 +185,7 @@ func newAny() (*desktopApp, error) {
 					InterfaceKind: ik,
 					Desc:          &deviceDesc,
 					Ep:            exploit.ParametersForKind[deviceDesc.Kind],
+					SkipPrepare:   skipPrepare,
 				},
 			}
 			return app, app.PrepareUSB()

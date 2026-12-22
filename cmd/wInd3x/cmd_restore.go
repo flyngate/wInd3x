@@ -24,7 +24,7 @@ var restoreCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(0),
 	RunE: func(cmd *cobra.Command, args []string) error {
 
-		app, err := newAny()
+		app, err := newAnyNoExploit()
 		if err != nil {
 			return err
 		}

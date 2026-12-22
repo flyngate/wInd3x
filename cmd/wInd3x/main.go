@@ -39,6 +39,8 @@ func main() {
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 	rootCmd.PersistentFlags().BoolVarP(&verboseLog, "verbose", "v", false, "Enable verbose debug logging")
 	rootCmd.AddCommand(haxDFUCmd)
+	stateCmd.Flags().BoolVar(&stateFix, "fix", false, "Recover a device in dfuERROR to dfuIDLE with CLRSTATUS")
+	rootCmd.AddCommand(stateCmd)
 	rootCmd.AddCommand(runCmd)
 	rootCmd.AddCommand(makeDFUCmd)
 	rootCmd.AddCommand(dumpCmd)
